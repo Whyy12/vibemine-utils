@@ -59,6 +59,7 @@ dependencies {
 
     localRuntime "maven.modrinth:spark:${project.spark_version}"
     localRuntime "maven.modrinth:sodium:${project.sodium_version}"
+    localRuntime "maven.modrinth:dev-auth-neo:{project.devauth_version}"
 }
 
 test {
