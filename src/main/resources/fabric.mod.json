@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "vibemine_utils",
+  "version": "${version}",
+  "name": "VibeMine Utils",
+  "description": "A client-side ultity mod for VibeMine",
+  "authors": [],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "icon": "assets/vibemine_utils/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.whyy.vibemine_utils.client.VibemineUtilsClient"
+    ],
+    "main": [
+      "dev.whyy.vibemine_utils.VibemineUtils"
+    ]
+  },
+  "mixins": [
+    "vibemine_utils.mixins.json",
+    {
+      "config": "vibemine_utils.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
