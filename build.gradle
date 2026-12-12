@@ -42,6 +42,13 @@ loom {
             sourceSet sourceSets.client
         }
     }
+
+    runs {
+        client {
+            systemProperties.put("devauth.enabled", "1")
+        }
+    }
+
 }
 
 dependencies {
@@ -59,7 +66,7 @@ dependencies {
 
     localRuntime "maven.modrinth:spark:${project.spark_version}"
     localRuntime "maven.modrinth:sodium:${project.sodium_version}"
-    localRuntime "maven.modrinth:dev-auth-neo:{project.devauth_version}"
+    localRuntime "maven.modrinth:dev-auth-neo:${project.devauth_version}"
 }
 
 test {
