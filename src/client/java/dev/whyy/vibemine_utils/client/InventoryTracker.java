@@ -13,6 +13,19 @@ import java.util.function.Predicate;
 public class InventoryTracker {
     public InventoryTracker() {}
 
+    @SafeVarargs
+    public InventoryTracker(Predicate<ItemStack>... filters) {
+        Arrays.stream(filters).forEach(this::addFilter);
+    }
+
+    public InventoryTracker(Collection<Predicate<ItemStack>> filters) {
+        filters.forEach(this::addFilter);
+    }
+
+    public InventoryTracker(Predicate<ItemStack> filter) {
+        addFilter(filter);
+    }
+
     private final List<ItemStack> trackedItems = new ArrayList<>();
     private final List<Predicate<ItemStack>> filters = new ArrayList<>();
 

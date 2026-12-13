@@ -14,14 +14,13 @@ public class VibemineUtilsClient implements ClientModInitializer {
     TranslationKeyGenerator keyGenerator = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
 
     public InventoryTracker inventoryTracker = new InventoryTracker();
-    public InventoryTracker pickaxeTracker = new InventoryTracker();
 
-    @Override
-    public void onInitializeClient() {
-        pickaxeTracker.addFilter(stack -> !stack.isEmpty() &&
+    public InventoryTracker pickaxeTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
                         (stack.getItem() == Items.STONE_PICKAXE || stack.getItem() == Items.IRON_PICKAXE || stack.getItem() == Items.DIAMOND_PICKAXE || stack.getItem() == Items.NETHERITE_PICKAXE || stack.getItem() == Items.GOLDEN_PICKAXE) &&
                         stack.getDisplayName().getString().startsWith("[[Tier "));
 
+    @Override
+    public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(inventoryTracker::scanInventory);
         ClientTickEvents.END_CLIENT_TICK.register(pickaxeTracker::scanInventory);
 
