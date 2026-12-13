@@ -2,8 +2,10 @@ package dev.whyy.vibemine_utils.client.mixin;
 
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -21,6 +23,7 @@ public class LocalPlayerMixin {
     private void onClientSideCloseContainer(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;
         AbstractContainerMenu container = player.containerMenu;
+        if (container.containerId == 0) return;
 
         Minecraft client = Minecraft.getInstance();
         if (client.player == null) return;
@@ -34,6 +37,11 @@ public class LocalPlayerMixin {
             snapshot.add(slot.getItem());
         }
 
-        VibemineUtilsEvents.CLIENT_SIDE_CLOSE_CONTAINER.invoker().clientSideCloseContainer(container.containerId, snapshot);
+        Component title = (client.gui.screen() instanceof AbstractContainerScreen<?> screen)
+                && screen.getMenu().containerId == container.containerId
+                ? screen.getTitle()
+                : Component.empty();
+
+        VibemineUtilsEvents.CLIENT_SIDE_CLOSE_CONTAINER.invoker().clientSideCloseContainer(title, List.copyOf(snapshot));
     }
 }

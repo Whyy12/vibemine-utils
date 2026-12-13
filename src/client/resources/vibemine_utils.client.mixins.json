@@ -11,5 +11,7 @@
   "overwrites": {
     "requireAnnotations": true
   },
-  "mixins": []
+  "mixins": [
+    "LocalPlayerMixin"
+  ]
 }
