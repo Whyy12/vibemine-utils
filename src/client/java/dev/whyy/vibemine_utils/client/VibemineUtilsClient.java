@@ -2,6 +2,7 @@ package dev.whyy.vibemine_utils.client;
 
 import dev.whyy.client.translation.TranslationKeyGenerator;
 import dev.whyy.vibemine_utils.VibemineUtils;
+import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -11,6 +12,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -28,6 +30,28 @@ public class VibemineUtilsClient implements ClientModInitializer {
                         (stack.getItem() == Items.STONE_PICKAXE || stack.getItem() == Items.IRON_PICKAXE || stack.getItem() == Items.DIAMOND_PICKAXE || stack.getItem() == Items.NETHERITE_PICKAXE || stack.getItem() == Items.GOLDEN_PICKAXE) &&
                         stack.getDisplayName().getString().startsWith("[[Tier ")
     );
+
+    public final Map<Component, Integer> inventoryOreAmounts = new HashMap<>();
+    public final Map<Component, Map<Component, Integer>> vaultOreAmounts = new HashMap<>();
+
+    private static boolean isTargetOre(ItemStack stack) {
+        return stack.getDisplayName().getString().startsWith("[[Tier ") && !stack.has(DataComponents.TOOL);
+    }
+
+    private static Component getOreKey(ItemStack stack) {
+        return stack.getCustomName() != null ? stack.getCustomName() : stack.getDisplayName();
+    }
+
+    private static Map<Component, Integer> countOres(List<ItemStack> items) {
+        Map<Component, Integer> oreAmounts = new HashMap<>();
+        for (ItemStack stack : items) {
+            if (stack.isEmpty()) continue;
+            if (!isTargetOre(stack)) continue;
+
+            oreAmounts.merge(getOreKey(stack), stack.getCount(), Integer::sum);
+        }
+        return oreAmounts;
+    }
 
     public static MutableComponent substring(Component source, int start, int end) {
         MutableComponent result = Component.empty();
@@ -55,24 +79,32 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        ClientTickEvents.END_CLIENT_TICK.register(inventoryTracker::scanInventory);
-        ClientTickEvents.END_CLIENT_TICK.register(pickaxeTracker::scanInventory);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            inventoryTracker.scanInventory(client);
+            pickaxeTracker.scanInventory(client);
+
+            inventoryOreAmounts.clear();
+            inventoryOreAmounts.putAll(countOres(inventoryTracker.getTrackedItems()));
+        });
+
+        VibemineUtilsEvents.CLIENT_SIDE_CLOSE_CONTAINER.register((title, items) -> {
+            if (!title.getString().startsWith("Vault ")) return;
+            Map<Component, Integer> scannedVault = countOres(items);
+            vaultOreAmounts.put(title, scannedVault);
+        });
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), (graphics, deltaTracker) -> {
             ItemStack pickaxe = !pickaxeTracker.getTrackedItems().isEmpty() ? pickaxeTracker.getTrackedItems().getFirst() : ItemStack.EMPTY;
-            List<ItemStack> inventoryItems = inventoryTracker.getTrackedItems();
 
             List<Component> lines = new ArrayList<>();
             lines.add(pickaxe.getCustomName() != null ? pickaxe.getCustomName() : pickaxe.getDisplayName());
 
-            HashMap<Component, Integer> oreAmounts = new HashMap<>();
-
-            for (ItemStack stack : inventoryItems) {
-                Component key = stack.getCustomName() != null ? stack.getCustomName() : stack.getDisplayName();
-                oreAmounts.merge(key, stack.getCount(), Integer::sum);
+            Map<Component, Integer> combinedOreAmounts = new HashMap<>(inventoryOreAmounts);
+            for (Map<Component, Integer> vaultCounts : vaultOreAmounts.values()) {
+                vaultCounts.forEach((key, count) -> combinedOreAmounts.merge(key, count, Integer::sum));
             }
 
-            lines.addAll(oreAmounts.entrySet().stream()
+            lines.addAll(combinedOreAmounts.entrySet().stream()
                     .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
                     .map(entry -> entry.getKey().copy().append(Component.literal(
                             " : " + Math.floorDiv(entry.getValue(), 64) + " Stacks : " + (entry.getValue() % 64) + " Blocks : " + entry.getValue() + " Total")
