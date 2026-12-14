@@ -34,6 +34,8 @@ public class VibemineUtilsClient implements ClientModInitializer {
     public final Map<Component, Integer> inventoryOreAmounts = new HashMap<>();
     public final Map<Component, Map<Component, Integer>> vaultOreAmounts = new HashMap<>();
 
+    public Map<Component, Integer> upgradeRequirements = new HashMap<>();
+
     private static boolean isTargetOre(ItemStack stack) {
         return stack.getDisplayName().getString().startsWith("[[Tier ") && !stack.has(DataComponents.TOOL);
     }
@@ -73,7 +75,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
             return Optional.empty();
         }, Style.EMPTY);
 
-        return result;
+        return result.withStyle(source.getStyle());
     }
 
 
@@ -88,9 +90,32 @@ public class VibemineUtilsClient implements ClientModInitializer {
         });
 
         VibemineUtilsEvents.CLIENT_SIDE_CLOSE_CONTAINER.register((title, items) -> {
-            if (!title.getString().startsWith("Vault ")) return;
-            Map<Component, Integer> scannedVault = countOres(items);
-            vaultOreAmounts.put(title, scannedVault);
+            if (title.getString().startsWith("Vault ")) {
+                Map<Component, Integer> scannedVault = countOres(items);
+                vaultOreAmounts.put(title, scannedVault);
+            } else if (title.getString().startsWith("Pickaxe Upgrades ")) {
+                ItemStack upgradeButton = items.get(40);
+
+                if (upgradeButton.get(DataComponents.LORE) == null) return;
+
+                upgradeRequirements.clear();
+
+                for (Component line : upgradeButton.get(DataComponents.LORE).lines()) {
+                    if (Character.isDigit(line.getString().charAt(0))) {
+                        StringBuilder numberToBeParsed = new StringBuilder();
+
+                        for (Character c : line.getString().toCharArray()) {
+                            if (Character.isDigit(c)) {
+                                numberToBeParsed.append(c);
+                            } else {
+                                break;
+                            }
+                        }
+
+                        upgradeRequirements.put(substring(line, numberToBeParsed.length() + 2, line.getString().length()), Integer.parseInt(numberToBeParsed.toString()));
+                    }
+                }
+            }
         });
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), (graphics, deltaTracker) -> {
@@ -108,7 +133,17 @@ public class VibemineUtilsClient implements ClientModInitializer {
                     .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
                     .map(entry -> entry.getKey().copy().append(Component.literal(
                             " : " + Math.floorDiv(entry.getValue(), 64) + " Stacks : " + (entry.getValue() % 64) + " Blocks : " + entry.getValue() + " Total")
-                            .withColor(0x00FFFF00)))
+                            .withColor(entry.getValue() >= upgradeRequirements.entrySet().stream()
+                                    .filter(req -> req.getKey().getString().equals(req.getKey().getString()))
+                                    .map(Map.Entry::getValue)
+                                    .findFirst()
+                                    .orElse(0) ? 0x0000FF00 : 0xFFFFFF00)))
+                    .toList());
+
+            lines.addAll(upgradeRequirements.entrySet().stream()
+                    .map(entry -> entry.getKey().copy().append(Component.literal(
+                            " : " + entry.getValue() + " Required")
+                            .withColor(0xFFFFFF00)))
                     .toList());
 
             int y = 10;
