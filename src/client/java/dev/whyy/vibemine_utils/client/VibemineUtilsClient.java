@@ -21,9 +21,11 @@ import java.util.*;
 public class VibemineUtilsClient implements ClientModInitializer {
     TranslationKeyGenerator keyGenerator = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
 
+    public Integer oreTier = 0;
+
     public InventoryTracker inventoryTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
             !stack.has(DataComponents.TOOL) &&
-            stack.getDisplayName().getString().startsWith("[[Tier ")
+            stack.getDisplayName().getString().startsWith("[[Tier " + oreTier.toString())
     );
 
     public InventoryTracker pickaxeTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
@@ -36,15 +38,15 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
     public Map<Component, Integer> upgradeRequirements = new HashMap<>();
 
-    private static boolean isTargetOre(ItemStack stack) {
-        return stack.getDisplayName().getString().startsWith("[[Tier ") && !stack.has(DataComponents.TOOL);
+    private boolean isTargetOre(ItemStack stack) {
+        return stack.getDisplayName().getString().startsWith("[[Tier " + oreTier) && !stack.has(DataComponents.TOOL);
     }
 
-    private static Component getOreKey(ItemStack stack) {
+    private Component getOreKey(ItemStack stack) {
         return stack.getCustomName() != null ? stack.getCustomName() : stack.getDisplayName();
     }
 
-    private static Map<Component, Integer> countOres(List<ItemStack> items) {
+    private Map<Component, Integer> countOres(List<ItemStack> items) {
         Map<Component, Integer> oreAmounts = new HashMap<>();
         for (ItemStack stack : items) {
             if (stack.isEmpty()) continue;
@@ -101,7 +103,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
                 upgradeRequirements.clear();
 
                 for (Component line : upgradeButton.get(DataComponents.LORE).lines()) {
-                    if (Character.isDigit(line.getString().charAt(0))) {
+                    if (Character.isDigit(line.getString().charAt(0)) && !line.getString().endsWith("Mix")) {
                         StringBuilder numberToBeParsed = new StringBuilder();
 
                         for (Character c : line.getString().toCharArray()) {
@@ -112,6 +114,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
                             }
                         }
 
+                        oreTier = Character.getNumericValue(line.getString().toCharArray()[numberToBeParsed.length() + 8]);
                         upgradeRequirements.put(substring(line, numberToBeParsed.length() + 2, line.getString().length()), Integer.parseInt(numberToBeParsed.toString()));
                     }
                 }
@@ -131,19 +134,17 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
             lines.addAll(combinedOreAmounts.entrySet().stream()
                     .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
-                    .map(entry -> entry.getKey().copy().append(Component.literal(
-                            " : " + Math.floorDiv(entry.getValue(), 64) + " Stacks : " + (entry.getValue() % 64) + " Blocks : " + entry.getValue() + " Total")
-                            .withColor(entry.getValue() >= upgradeRequirements.entrySet().stream()
-                                    .filter(req -> req.getKey().getString().equals(req.getKey().getString()))
-                                    .map(Map.Entry::getValue)
-                                    .findFirst()
-                                    .orElse(0) ? 0x0000FF00 : 0xFFFFFF00)))
-                    .toList());
+                    .map(entry -> {
+                        int required = upgradeRequirements.entrySet().stream()
+                                .filter(req -> req.getKey().getString().equals(entry.getKey().getString()))
+                                .map(Map.Entry::getValue)
+                                .findFirst()
+                                .orElse(0);
 
-            lines.addAll(upgradeRequirements.entrySet().stream()
-                    .map(entry -> entry.getKey().copy().append(Component.literal(
-                            " : " + entry.getValue() + " Required")
-                            .withColor(0xFFFFFF00)))
+                        return entry.getKey().copy().append(Component.literal(
+                                        ": " + entry.getValue() + " / " + required)
+                                .withColor(entry.getValue() >= required ? 0x0000FF00 : 0xFFFFFF00));
+                    })
                     .toList());
 
             int y = 10;
