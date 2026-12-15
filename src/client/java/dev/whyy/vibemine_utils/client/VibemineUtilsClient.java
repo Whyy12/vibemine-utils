@@ -132,23 +132,26 @@ public class VibemineUtilsClient implements ClientModInitializer {
                 vaultCounts.forEach((key, count) -> combinedOreAmounts.merge(key, count, Integer::sum));
             }
 
-            lines.addAll(combinedOreAmounts.entrySet().stream()
+            lines.addAll(upgradeRequirements.entrySet().stream()
                     .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
                     .map(entry -> {
-                        int required = upgradeRequirements.entrySet().stream()
-                                .filter(req -> req.getKey().getString().equals(entry.getKey().getString()))
+                        int amount = combinedOreAmounts.entrySet().stream()
+                                .filter(count -> count.getKey().getString().equals(entry.getKey().getString()))
                                 .map(Map.Entry::getValue)
                                 .findFirst()
                                 .orElse(0);
 
                         return entry.getKey().copy().append(Component.literal(
-                                        ": " + entry.getValue() + " / " + required)
-                                .withColor(entry.getValue() >= required ? 0x0000FF00 : 0xFFFFFF00));
+                                        ": " + amount + " / " + entry.getValue())
+                                .withColor(amount >= entry.getValue() ? 0x0000FF00 : 0xFFFFFF00));
                     })
                     .toList());
 
             int y = 10;
             int lineHeight = Minecraft.getInstance().font.lineHeight + 2;
+
+            graphics.fill(8, 8, 300, y + lineHeight * lines.size() + 2, 0x55000000);
+
             for (Component line : lines) {
                 graphics.text(Minecraft.getInstance().font, line, 10, y, 0xFFFFFFFF, true);
                 y += lineHeight;
