@@ -3,7 +3,6 @@ package dev.whyy.vibemine_utils.client.mixin;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
