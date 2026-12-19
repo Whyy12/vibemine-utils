@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: 1.1.1
+_commit: 1.1.2
 _src_path: C:\Coding Files\Templates\minecraft-mod-template
 description: A client-side ultity mod for VibeMine
 devauth_version: 1.2.1
@@ -13,4 +13,4 @@ mod_id: vibemine_utils
 mod_name: VibeMine Utils
 sodium_version: mc26.3-0.9.4-fabric
 spark_version: 1.10.187-fabric
-whyylib_version: 1.0.1+26.3
+whyylib_version: 1.2.0+26.3
