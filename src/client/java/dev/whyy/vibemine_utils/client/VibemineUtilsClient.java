@@ -3,13 +3,11 @@ package dev.whyy.vibemine_utils.client;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.whyy.vibemine_utils.VibemineUtils;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import dev.whyy.whyylib.client.ComponentHelper;
 import dev.whyy.whyylib.client.data.FileStore;
 import dev.whyy.whyylib.client.data.adapters.JsonAdapter;
-import dev.whyy.whyylib.client.translation.TranslationKeyGenerator;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -17,14 +15,14 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemLore;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -32,7 +30,8 @@ import java.util.*;
 import java.util.function.Function;
 
 public class VibemineUtilsClient implements ClientModInitializer {
-    public final static TranslationKeyGenerator keyGenerator = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
+    private record RequirementDisplay(Component name, int amount, int required) {}
+
     public final static Path configPath = FabricLoader.getInstance().getConfigDir().resolve(VibemineUtils.MOD_ID);
 
     // This codec is to make sure Component objects parse as a string rather than an object.
@@ -95,6 +94,20 @@ public class VibemineUtilsClient implements ClientModInitializer {
         return oreAmounts;
     }
 
+    private static void drawRoundedBox(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom, int radius, int color) {
+        for (int offset = 0; offset < bottom - top; offset++) {
+            int distanceFromEdge = Math.min(offset, bottom - top - offset - 1);
+            int inset = distanceFromEdge < radius
+                    ? radius - (int) Math.sqrt(radius * radius - (radius - distanceFromEdge - 1) * (radius - distanceFromEdge - 1))
+                    : 0;
+            graphics.fill(left + inset, top + offset, right - inset, top + offset + 1, color);
+        }
+    }
+
+    private static String formatStackAmount(int amount) {
+        return (amount / 64) + " stacks + " + (amount % 64) + " blocks";
+    }
+
     @Override
     public void onInitializeClient() {
         try {
@@ -111,7 +124,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
             upgradeRequirements = new HashMap<>();
         }
 
-        ClientLifecycleEvents.CLIENT_STOPPING.register((client) -> {
+        ClientLifecycleEvents.CLIENT_STOPPING.register((_) -> {
             try {
                 vaultFileStore.save(vaultOreAmounts);
                 VibemineUtils.LOGGER.info("Vault Ore Amount Map saved!");
@@ -140,17 +153,20 @@ public class VibemineUtilsClient implements ClientModInitializer {
                 Map<Component, Integer> scannedVault = countOres(items);
                 vaultOreAmounts.put(title, scannedVault);
             } else if (title.getString().startsWith("Pickaxe Upgrades ")) {
-                ItemStack upgradeButton = items.get(40);
+                if (items.size() <= 40) return;
 
-                if (upgradeButton.get(DataComponents.LORE) == null) return;
+                ItemStack upgradeButton = items.get(40);
 
                 upgradeRequirements.clear();
 
-                for (Component line : upgradeButton.get(DataComponents.LORE).lines()) {
-                    if (Character.isDigit(line.getString().charAt(0)) && !line.getString().endsWith("Mix")) {
+                ItemLore itemLore = upgradeButton.get(DataComponents.LORE);
+                if (itemLore == null) return;
+                for (Component line : itemLore.lines()) {
+                    String lineText = line.getString();
+                    if (!lineText.isEmpty() && Character.isDigit(lineText.charAt(0)) && !lineText.endsWith("Mix")) {
                         StringBuilder numberToBeParsed = new StringBuilder();
 
-                        for (Character c : line.getString().toCharArray()) {
+                        for (Character c : lineText.toCharArray()) {
                             if (Character.isDigit(c)) {
                                 numberToBeParsed.append(c);
                             } else {
@@ -158,25 +174,26 @@ public class VibemineUtilsClient implements ClientModInitializer {
                             }
                         }
 
-                        oreTier = Character.getNumericValue(line.getString().toCharArray()[numberToBeParsed.length() + 8]);
-                        upgradeRequirements.put(ComponentHelper.substring(line, numberToBeParsed.length() + 2, line.getString().length()), Integer.parseInt(numberToBeParsed.toString()));
+                        if (numberToBeParsed.isEmpty() || lineText.length() <= numberToBeParsed.length() + 8) continue;
+
+                        oreTier = Character.getNumericValue(lineText.charAt(numberToBeParsed.length() + 8));
+                        upgradeRequirements.put(ComponentHelper.substring(line, numberToBeParsed.length() + 2, lineText.length()), Integer.parseInt(numberToBeParsed.toString()));
                     }
                 }
             }
         });
 
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), (graphics, deltaTracker) -> {
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), (graphics, _) -> {
             ItemStack pickaxe = !pickaxeTracker.getTrackedItems().isEmpty() ? pickaxeTracker.getTrackedItems().getFirst() : ItemStack.EMPTY;
 
-            List<Component> lines = new ArrayList<>();
-            lines.add(pickaxe.getCustomName() != null ? pickaxe.getCustomName() : pickaxe.getDisplayName());
+            Component pickaxeName = pickaxe.getCustomName() != null ? pickaxe.getCustomName() : pickaxe.getDisplayName();
 
             Map<Component, Integer> combinedOreAmounts = new HashMap<>(inventoryOreAmounts);
             for (Map<Component, Integer> vaultCounts : vaultOreAmounts.values()) {
                 vaultCounts.forEach((key, count) -> combinedOreAmounts.merge(key, count, Integer::sum));
             }
 
-            lines.addAll(upgradeRequirements.entrySet().stream()
+            List<RequirementDisplay> requirements = upgradeRequirements.entrySet().stream()
                     .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
                     .map(entry -> {
                         int amount = combinedOreAmounts.entrySet().stream()
@@ -185,21 +202,68 @@ public class VibemineUtilsClient implements ClientModInitializer {
                                 .findFirst()
                                 .orElse(0);
 
-                        return entry.getKey().copy().append(Component.literal(
-                                        ": " + amount + " / " + entry.getValue())
-                                .withColor(amount >= entry.getValue() ? 0x0000FF00 : 0xFFFFFF00));
+                        return new RequirementDisplay(entry.getKey(), amount, entry.getValue());
                     })
-                    .toList());
+                    .toList();
 
-            int y = 10;
-            int lineHeight = Minecraft.getInstance().font.lineHeight + 2;
+            graphics.pose().pushMatrix();
+            graphics.pose().scale(0.75F);
 
-            graphics.fill(8, 8, 300, y + lineHeight * lines.size() + 2, 0x55000000);
+            Minecraft minecraft = Minecraft.getInstance();
+            int lineHeight = minecraft.font.lineHeight + 1;
+            int padding = 4;
+            int textX = 8 + padding;
+            int barWidth = 70;
+            int barHeight = 3;
+            int barGap = 6;
+            int amountGap = 3;
+            int stackGap = 4;
+            int rowHeight = lineHeight + barGap + barHeight + 5;
+            int requirementsWidth = requirements.stream()
+                    .mapToInt(requirement -> barWidth
+                            + amountGap
+                            + minecraft.font.width(requirement.amount() + " / " + requirement.required())
+                            + stackGap
+                            + minecraft.font.width(formatStackAmount(requirement.amount())))
+                    .max()
+                    .orElse(0);
+            int panelWidth = Math.max(minecraft.font.width(pickaxeName), requirementsWidth) + padding * 2;
+            int panelRight = Math.min(8 + Math.max(120, panelWidth), minecraft.getWindow().getGuiScaledWidth() - 8);
+            int panelBottom = 8 + padding + lineHeight + requirements.size() * rowHeight + padding - 2;
 
-            for (Component line : lines) {
-                graphics.text(Minecraft.getInstance().font, line, 10, y, 0xFFFFFFFF, true);
-                y += lineHeight;
+            drawRoundedBox(graphics, 8, 8, panelRight, panelBottom, 5, 0xAA000000);
+
+            int textY = 8 + padding;
+            graphics.text(minecraft.font, pickaxeName, textX, textY, 0xFFFFFFFF, true);
+            textY += lineHeight;
+
+            int barRight = textX + barWidth;
+            for (RequirementDisplay requirement : requirements) {
+                int color = requirement.amount >= requirement.required() ? 0xFF00CC66 : 0xFFFFCC33;
+
+                graphics.text(minecraft.font, requirement.name(), textX, textY, 0xFFFFFFFF, true);
+                int barTop = textY + lineHeight + barGap - 2;
+                graphics.fill(textX, barTop, barRight, barTop + barHeight, 0xFF333333);
+
+                float progress = requirement.required() > 0
+                        ? Math.min(1.0F, (float) requirement.amount() / requirement.required())
+                        : 1.0F;
+                int progressRight = textX + Math.round((barRight - textX) * progress);
+                if (progressRight > textX) {
+                    graphics.fill(textX, barTop, progressRight, barTop + barHeight, color);
+                }
+
+                MutableComponent amountText = Component.literal(requirement.amount() + " / " + requirement.required()).withColor(color)
+                        .append(Component.literal(" (" + Math.floorDiv(requirement.required(), 64) + " stacks + " + (requirement.required() % 64) + ")").withColor(0xFF999999));
+
+                graphics.text(minecraft.font, amountText
+                                .withColor(color),
+                        panelWidth - minecraft.font.width(amountText), barTop - 2, 0xFFFFFFFF, false);
+
+                textY += rowHeight;
             }
+
+            graphics.pose().popMatrix();
         });
     }
 }
