@@ -1,39 +1,77 @@
 package dev.whyy.vibemine_utils.client;
 
-import dev.whyy.client.translation.TranslationKeyGenerator;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.whyy.vibemine_utils.VibemineUtils;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
+import dev.whyy.whyylib.client.ComponentHelper;
+import dev.whyy.whyylib.client.data.FileStore;
+import dev.whyy.whyylib.client.data.adapters.JsonAdapter;
+import dev.whyy.whyylib.client.translation.TranslationKeyGenerator;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 
 public class VibemineUtilsClient implements ClientModInitializer {
-    TranslationKeyGenerator keyGenerator = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
+    public final static TranslationKeyGenerator keyGenerator = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
+    public final static Path configPath = FabricLoader.getInstance().getConfigDir().resolve(VibemineUtils.MOD_ID);
+
+    // This codec is to make sure Component objects parse as a string rather than an object.
+    private final static Codec<Component> COMPONENT_KEY_CODEC = Codec.STRING.xmap(
+            jsonStr -> ComponentSerialization.CODEC
+                    .parse(JsonOps.INSTANCE, JsonParser.parseString(jsonStr))
+                    .getOrThrow(),
+            component -> ComponentSerialization.CODEC
+                    .encodeStart(JsonOps.INSTANCE, component)
+                    .getOrThrow()
+                    .toString()
+    );
+
+    public static final Codec<Map<Component, Map<Component, Integer>>> VAULTS_CODEC = Codec.unboundedMap(
+            COMPONENT_KEY_CODEC,
+            Codec.unboundedMap(COMPONENT_KEY_CODEC, Codec.INT)
+    );
+
+    public static final Codec<Map<Component, Integer>> REQUIREMENT_CODEC = Codec.unboundedMap(
+            COMPONENT_KEY_CODEC,
+            Codec.INT
+    );
+
+    public final FileStore<Map<Component, Map<Component, Integer>>> vaultFileStore = new FileStore<>(configPath.resolve("vaults.json"), VAULTS_CODEC, new JsonAdapter());
+    public final FileStore<Map<Component, Integer>> requirementsFileStore = new FileStore<>(configPath.resolve("requirements.json"), REQUIREMENT_CODEC, new JsonAdapter());
 
     public Integer oreTier = 0;
 
-    public InventoryTracker inventoryTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
+    public final InventoryTracker inventoryTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
             !stack.has(DataComponents.TOOL) &&
             stack.getDisplayName().getString().startsWith("[[Tier " + oreTier.toString())
     );
 
-    public InventoryTracker pickaxeTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
+    public final InventoryTracker pickaxeTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
                         (stack.getItem() == Items.STONE_PICKAXE || stack.getItem() == Items.IRON_PICKAXE || stack.getItem() == Items.DIAMOND_PICKAXE || stack.getItem() == Items.NETHERITE_PICKAXE || stack.getItem() == Items.GOLDEN_PICKAXE) &&
                         stack.getDisplayName().getString().startsWith("[[Tier ")
     );
 
-    public final Map<Component, Integer> inventoryOreAmounts = new HashMap<>();
-    public final Map<Component, Map<Component, Integer>> vaultOreAmounts = new HashMap<>();
+    public Map<Component, Integer> inventoryOreAmounts = new HashMap<>();
+    public Map<Component, Map<Component, Integer>> vaultOreAmounts;
 
     public Map<Component, Integer> upgradeRequirements = new HashMap<>();
 
@@ -56,32 +94,38 @@ public class VibemineUtilsClient implements ClientModInitializer {
         return oreAmounts;
     }
 
-    public static MutableComponent substring(Component source, int start, int end) {
-        MutableComponent result = Component.empty();
-        int[] index = {0};
-
-        source.visit((style, text) -> {
-            int len = text.length();
-            int segStart = index[0];
-            int segEnd = segStart + len;
-            index[0] = segEnd;
-
-            int overlapStart = Math.max(start, segStart);
-            int overlapEnd = Math.min(end, segEnd);
-
-            if (overlapStart < overlapEnd) {
-                String slice = text.substring(overlapStart - segStart, overlapEnd - segStart);
-                result.append(Component.literal(slice).withStyle(style));
-            }
-            return Optional.empty();
-        }, Style.EMPTY);
-
-        return result.withStyle(source.getStyle());
-    }
-
-
     @Override
     public void onInitializeClient() {
+        try {
+            vaultOreAmounts = vaultFileStore.load();
+        } catch (IOException e) {
+            VibemineUtils.LOGGER.error("Failed to load Vault Ore Amount Map!", e);
+            vaultOreAmounts = new HashMap<>();
+        }
+
+        try {
+            upgradeRequirements = requirementsFileStore.load();
+        } catch (IOException e) {
+            VibemineUtils.LOGGER.error("Failed to load Requirements Map!", e);
+            upgradeRequirements = new HashMap<>();
+        }
+
+        ClientLifecycleEvents.CLIENT_STOPPING.register((client) -> {
+            try {
+                vaultFileStore.save(vaultOreAmounts);
+                VibemineUtils.LOGGER.info("Vault Ore Amount Map saved!");
+            } catch (IOException e) {
+                VibemineUtils.LOGGER.error("Failed to save Vault Ore Amount Map!", e);
+            }
+
+            try {
+                requirementsFileStore.save(upgradeRequirements);
+                VibemineUtils.LOGGER.info("Vault Ore Amount Map has been saved!");
+            } catch (IOException e) {
+                VibemineUtils.LOGGER.error("Failed to save Requirements Map!", e);
+            }
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             inventoryTracker.scanInventory(client);
             pickaxeTracker.scanInventory(client);
@@ -114,7 +158,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
                         }
 
                         oreTier = Character.getNumericValue(line.getString().toCharArray()[numberToBeParsed.length() + 8]);
-                        upgradeRequirements.put(substring(line, numberToBeParsed.length() + 2, line.getString().length()), Integer.parseInt(numberToBeParsed.toString()));
+                        upgradeRequirements.put(ComponentHelper.substring(line, numberToBeParsed.length() + 2, line.getString().length()), Integer.parseInt(numberToBeParsed.toString()));
                     }
                 }
             }
