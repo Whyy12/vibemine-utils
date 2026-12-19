@@ -29,6 +29,7 @@ import net.minecraft.world.item.Items;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Function;
 
 public class VibemineUtilsClient implements ClientModInitializer {
     public final static TranslationKeyGenerator keyGenerator = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
@@ -45,18 +46,18 @@ public class VibemineUtilsClient implements ClientModInitializer {
                     .toString()
     );
 
-    public static final Codec<Map<Component, Map<Component, Integer>>> VAULTS_CODEC = Codec.unboundedMap(
-            COMPONENT_KEY_CODEC,
-            Codec.unboundedMap(COMPONENT_KEY_CODEC, Codec.INT)
-    );
-
-    public static final Codec<Map<Component, Integer>> REQUIREMENT_CODEC = Codec.unboundedMap(
+    public static final Codec<Map<Component, Integer>> COMPONENT_INT_CODEC = Codec.unboundedMap(
             COMPONENT_KEY_CODEC,
             Codec.INT
-    );
+    ).xmap(HashMap::new, Function.identity());
+
+    public static final Codec<Map<Component, Map<Component, Integer>>> VAULTS_CODEC = Codec.unboundedMap(
+            COMPONENT_KEY_CODEC,
+            COMPONENT_INT_CODEC
+    ).xmap(HashMap::new, Function.identity());
 
     public final FileStore<Map<Component, Map<Component, Integer>>> vaultFileStore = new FileStore<>(configPath.resolve("vaults.json"), VAULTS_CODEC, new JsonAdapter());
-    public final FileStore<Map<Component, Integer>> requirementsFileStore = new FileStore<>(configPath.resolve("requirements.json"), REQUIREMENT_CODEC, new JsonAdapter());
+    public final FileStore<Map<Component, Integer>> requirementsFileStore = new FileStore<>(configPath.resolve("requirements.json"), COMPONENT_INT_CODEC, new JsonAdapter());
 
     public Integer oreTier = 0;
 
