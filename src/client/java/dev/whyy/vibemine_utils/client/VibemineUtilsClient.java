@@ -1,25 +1,34 @@
 package dev.whyy.vibemine_utils.client;
 
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import dev.whyy.vibemine_utils.VibemineUtils;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import dev.whyy.whyylib.client.ComponentHelper;
 import dev.whyy.whyylib.client.data.FileStore;
 import dev.whyy.whyylib.client.data.adapters.JsonAdapter;
+import dev.whyy.whyylib.client.translation.TranslationKeyGenerator;
+import dev.whyy.whyylib.client.translation.TranslationKeyType;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
@@ -31,6 +40,16 @@ import java.util.function.Function;
 
 public class VibemineUtilsClient implements ClientModInitializer {
     private record RequirementDisplay(Component name, int amount, int required) {}
+
+    public static final TranslationKeyGenerator KEY_GENERATOR = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
+
+    public static final KeyMapping.Category VIBEMINE_UTILS = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(VibemineUtils.MOD_ID, "vibemine_utils"));
+
+    public static final KeyMapping OPEN_PV_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            KEY_GENERATOR.generateKey("open_pv_menu", TranslationKeyType.KEY),
+            InputConstants.KEY_BACKSLASH,
+            VIBEMINE_UTILS
+    ));
 
     public final static Path configPath = FabricLoader.getInstance().getConfigDir().resolve(VibemineUtils.MOD_ID);
 
@@ -50,19 +69,21 @@ public class VibemineUtilsClient implements ClientModInitializer {
             Codec.INT
     ).xmap(HashMap::new, Function.identity());
 
-    public static final Codec<Map<Component, Map<Component, Integer>>> VAULTS_CODEC = Codec.unboundedMap(
+    public static final Codec<Map<Component, List<ItemStack>>> VAULTS_CODEC = Codec.unboundedMap(
             COMPONENT_KEY_CODEC,
-            COMPONENT_INT_CODEC
+            ItemStack.OPTIONAL_CODEC.listOf()
     ).xmap(HashMap::new, Function.identity());
 
-    public final FileStore<Map<Component, Map<Component, Integer>>> vaultFileStore = new FileStore<>(configPath.resolve("vaults.json"), VAULTS_CODEC, new JsonAdapter());
+    public final FileStore<Map<Component, List<ItemStack>>> vaultFileStore = new FileStore<>(configPath.resolve("vaults.json"), VAULTS_CODEC, new JsonAdapter());
     public final FileStore<Map<Component, Integer>> requirementsFileStore = new FileStore<>(configPath.resolve("requirements.json"), COMPONENT_INT_CODEC, new JsonAdapter());
+
+    private boolean loadSuccessful = false;
 
     public Integer oreTier = 0;
 
     public final InventoryTracker inventoryTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
             !stack.has(DataComponents.TOOL) &&
-            stack.getDisplayName().getString().startsWith("[[Tier " + oreTier.toString())
+            OreHelper.isOre(stack)
     );
 
     public final InventoryTracker pickaxeTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
@@ -71,28 +92,10 @@ public class VibemineUtilsClient implements ClientModInitializer {
     );
 
     public Map<Component, Integer> inventoryOreAmounts = new HashMap<>();
-    public Map<Component, Map<Component, Integer>> vaultOreAmounts;
 
     public Map<Component, Integer> upgradeRequirements = new HashMap<>();
 
-    private boolean isTargetOre(ItemStack stack) {
-        return stack.getDisplayName().getString().startsWith("[[Tier " + oreTier) && !stack.has(DataComponents.TOOL);
-    }
-
-    private Component getOreKey(ItemStack stack) {
-        return stack.getCustomName() != null ? stack.getCustomName() : stack.getDisplayName();
-    }
-
-    private Map<Component, Integer> countOres(List<ItemStack> items) {
-        Map<Component, Integer> oreAmounts = new HashMap<>();
-        for (ItemStack stack : items) {
-            if (stack.isEmpty()) continue;
-            if (!isTargetOre(stack)) continue;
-
-            oreAmounts.merge(getOreKey(stack), stack.getCount(), Integer::sum);
-        }
-        return oreAmounts;
-    }
+    public Map<Component, List<ItemStack>> vaultItems = new LinkedHashMap<>();
 
     private static void drawRoundedBox(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom, int radius, int color) {
         for (int offset = 0; offset < bottom - top; offset++) {
@@ -110,33 +113,53 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        try {
-            vaultOreAmounts = vaultFileStore.load();
-        } catch (IOException e) {
-            VibemineUtils.LOGGER.error("Failed to load Vault Ore Amount Map!", e);
-            vaultOreAmounts = new HashMap<>();
-        }
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            try {
+                vaultItems = vaultFileStore.load();
+                loadSuccessful = true;
+            } catch (IOException e) {
+                VibemineUtils.LOGGER.error("Failed to load Vault Ore Amount Map!", e);
+            } catch (IllegalStateException e) {
+                VibemineUtils.LOGGER.error("Failed to load Vault Ore Amount Map due to corrupted data!", e);
+            }
 
-        try {
-            upgradeRequirements = requirementsFileStore.load();
-        } catch (IOException e) {
-            VibemineUtils.LOGGER.error("Failed to load Requirements Map!", e);
-            upgradeRequirements = new HashMap<>();
-        }
+            try {
+                upgradeRequirements = requirementsFileStore.load();
+                loadSuccessful = true;
+            } catch (IOException e) {
+                VibemineUtils.LOGGER.error("Failed to load Requirements Map!", e);
+            } catch (IllegalStateException e) {
+                VibemineUtils.LOGGER.error("Failed to load Requirements Map due to corrupted data!", e);
+            }
+        });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register((_) -> {
+            if (!loadSuccessful) return;
+
             try {
-                vaultFileStore.save(vaultOreAmounts);
-                VibemineUtils.LOGGER.info("Vault Ore Amount Map saved!");
+                vaultFileStore.save(vaultItems);
+                VibemineUtils.LOGGER.info("Vault Items Map saved!");
             } catch (IOException e) {
-                VibemineUtils.LOGGER.error("Failed to save Vault Ore Amount Map!", e);
+                VibemineUtils.LOGGER.error("Failed to save Vault Items Map!", e);
+            } catch (IllegalStateException e) {
+                VibemineUtils.LOGGER.error("Vault Items Map failed to save due to corrupted data!", e);
             }
 
             try {
                 requirementsFileStore.save(upgradeRequirements);
-                VibemineUtils.LOGGER.info("Vault Ore Amount Map has been saved!");
+                VibemineUtils.LOGGER.info("Requirements Map has been saved!");
             } catch (IOException e) {
                 VibemineUtils.LOGGER.error("Failed to save Requirements Map!", e);
+            } catch (IllegalStateException e) {
+                VibemineUtils.LOGGER.error("Requirements Map failed to save due to corrupted data!", e);
+            }
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (OPEN_PV_KEY.consumeClick()) {
+                if (client.gui.screen() == null) {
+                    client.gui.setScreen(new VaultsScreen(Component.empty(), vaultItems));
+                }
             }
         });
 
@@ -145,13 +168,13 @@ public class VibemineUtilsClient implements ClientModInitializer {
             pickaxeTracker.scanInventory(client);
 
             inventoryOreAmounts.clear();
-            inventoryOreAmounts.putAll(countOres(inventoryTracker.getTrackedItems()));
+            inventoryOreAmounts.putAll(OreHelper.countOres(inventoryTracker.getTrackedItems()));
         });
 
         VibemineUtilsEvents.CLIENT_SIDE_CLOSE_CONTAINER.register((title, items) -> {
             if (title.getString().startsWith("Vault ")) {
-                Map<Component, Integer> scannedVault = countOres(items);
-                vaultOreAmounts.put(title, scannedVault);
+                if (items.size() != 54) return;
+                vaultItems.put(title, items);
             } else if (title.getString().startsWith("Pickaxe Upgrades ")) {
                 if (items.size() <= 40) return;
 
@@ -189,8 +212,15 @@ public class VibemineUtilsClient implements ClientModInitializer {
             Component pickaxeName = pickaxe.getCustomName() != null ? pickaxe.getCustomName() : pickaxe.getDisplayName();
 
             Map<Component, Integer> combinedOreAmounts = new HashMap<>(inventoryOreAmounts);
-            for (Map<Component, Integer> vaultCounts : vaultOreAmounts.values()) {
-                vaultCounts.forEach((key, count) -> combinedOreAmounts.merge(key, count, Integer::sum));
+
+            Map<Component, Map<Component, Integer>> vaultOreAmounts = new HashMap<>();
+
+            for (Map.Entry<Component, List<ItemStack>> entry : vaultItems.entrySet()) {
+                vaultOreAmounts.put(entry.getKey(), OreHelper.countOres(entry.getValue()));
+            }
+
+            for (Map<Component, Integer> vaultOreAmount : vaultOreAmounts.values()) {
+                vaultOreAmount.forEach((key, count) -> combinedOreAmounts.merge(key, count, Integer::sum));
             }
 
             List<RequirementDisplay> requirements = upgradeRequirements.entrySet().stream()
