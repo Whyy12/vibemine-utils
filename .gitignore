@@ -29,6 +29,9 @@ run/
 *.log
 *.log.gz
 focus.txt
+.fabric
+config/
+plan.md
 
 # Java
 hs_err_*.log
