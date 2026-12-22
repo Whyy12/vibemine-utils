@@ -29,7 +29,6 @@ run/
 *.log
 *.log.gz
 focus.txt
-src/test
 
 # Java
 hs_err_*.log
