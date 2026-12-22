@@ -11,33 +11,36 @@ import java.util.List;
 import java.util.function.Predicate;
 
 public class InventoryTracker {
-    public InventoryTracker() {}
-
-    @SafeVarargs
-    public InventoryTracker(Predicate<ItemStack>... filters) {
-        Arrays.stream(filters).forEach(this::addFilter);
-    }
+    private final List<ItemStack> trackedItems = new ArrayList<>();
+    private Predicate<ItemStack> filter;
 
     public InventoryTracker(Collection<Predicate<ItemStack>> filters) {
         filters.forEach(this::addFilter);
+        this.filter = filters.stream().reduce(_ -> true, Predicate::and);
     }
+
+    public InventoryTracker() {
+        this(new ArrayList<>());
+    }
+
+    @SafeVarargs
+    public InventoryTracker(Predicate<ItemStack>... filters) {
+        this(Arrays.asList(filters));
+    }
+
 
     public InventoryTracker(Predicate<ItemStack> filter) {
-        addFilter(filter);
+        this(List.of(filter));
     }
-
-    private final List<ItemStack> trackedItems = new ArrayList<>();
-    private final List<Predicate<ItemStack>> filters = new ArrayList<>();
 
     public void scanInventory(Minecraft client) {
         if (client.player == null) return;
 
         trackedItems.clear();
         for (ItemStack stack : client.player.getInventory()) {
-            Predicate<ItemStack> filter = filters.isEmpty()
-                    ? _ -> false
-                    : filters.stream().reduce(_ -> false, Predicate::or);
-            if (filter.test(stack)) trackedItems.add(stack);
+            if (filter.test(stack)) {
+                trackedItems.add(stack);
+            }
         }
     }
 
@@ -45,19 +48,16 @@ public class InventoryTracker {
         return new ArrayList<>(trackedItems);
     }
 
-    public void addFilter(Predicate<ItemStack> predicate) {
-        filters.add(predicate);
+    public void addFilter(Predicate<ItemStack> filter) {
+        this.filter = this.filter.and(filter);
     }
 
-    public void addFilter(Item item) {
-        this.addFilter(stack -> stack.getItem() == item);
-    }
-
-    public void addFilters(Item... items) {
-        Arrays.stream(items).forEach(this::addFilter);
-    }
-
-    public void addFilters(Collection<Item> items) {
+    public void addFilters(Collection<Predicate<ItemStack>> items) {
         items.forEach(this::addFilter);
+    }
+
+    @SafeVarargs
+    public final void addFilters(Predicate<ItemStack>... items) {
+        addFilters(Arrays.asList(items));
     }
 }
