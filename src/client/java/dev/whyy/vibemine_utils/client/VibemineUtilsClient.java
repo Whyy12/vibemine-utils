@@ -34,6 +34,8 @@ import java.util.*;
 public class VibemineUtilsClient implements ClientModInitializer {
     private record RequirementDisplay(Component name, int amount, int required) {}
 
+    private record UiState(ItemStack pickaxe, List<RequirementDisplay> requirements) {}
+
     public static final TranslationKeyGenerator KEY_GENERATOR = new TranslationKeyGenerator(VibemineUtils.MOD_ID);
 
     public static final KeyMapping.Category VIBEMINE_UTILS = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(VibemineUtils.MOD_ID, "vibemine_utils"));
@@ -74,10 +76,10 @@ public class VibemineUtilsClient implements ClientModInitializer {
     );
 
     public Map<Component, Integer> inventoryOreAmounts = new HashMap<>();
-
     public Map<Component, Integer> upgradeRequirements = new HashMap<>();
-
     public Map<Component, List<ItemStack>> vaultItems = new LinkedHashMap<>();
+
+    public UiState uiState;
 
     private static void drawRoundedBox(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom, int radius, int color) {
         for (int offset = 0; offset < bottom - top; offset++) {
@@ -151,6 +153,33 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
             inventoryOreAmounts.clear();
             inventoryOreAmounts.putAll(OreHelper.countOres(inventoryTracker.getTrackedItems()));
+
+            ItemStack pickaxe = !pickaxeTracker.getTrackedItems().isEmpty() ? pickaxeTracker.getTrackedItems().getFirst() : ItemStack.EMPTY;
+
+            Map<Component, Integer> combinedOreAmounts = new HashMap<>(inventoryOreAmounts);
+
+            Map<Component, Map<Component, Integer>> vaultOreAmounts = new HashMap<>();
+            for (Map.Entry<Component, List<ItemStack>> entry : vaultItems.entrySet()) {
+                vaultOreAmounts.put(entry.getKey(), OreHelper.countOres(entry.getValue()));
+            }
+
+            for (Map<Component, Integer> vaultOreAmount : vaultOreAmounts.values()) {
+                vaultOreAmount.forEach((key, count) -> combinedOreAmounts.merge(key, count, Integer::sum));
+            }
+
+            List<RequirementDisplay> requirements = upgradeRequirements.entrySet().stream()
+                    .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
+                    .map(entry -> {
+                        int amount = combinedOreAmounts.entrySet().stream()
+                                .filter(count -> count.getKey().getString().equals(entry.getKey().getString()))
+                                .map(Map.Entry::getValue)
+                                .findFirst()
+                                .orElse(0);
+
+                        return new RequirementDisplay(entry.getKey(), amount, entry.getValue());
+                    })
+                    .toList();
+            uiState = new UiState(pickaxe, requirements);
         });
 
         VibemineUtilsEvents.CLIENT_SIDE_CLOSE_CONTAINER.register((title, items) -> {
@@ -189,37 +218,10 @@ public class VibemineUtilsClient implements ClientModInitializer {
         });
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), (graphics, _) -> {
-            ItemStack pickaxe = !pickaxeTracker.getTrackedItems().isEmpty() ? pickaxeTracker.getTrackedItems().getFirst() : ItemStack.EMPTY;
-
-            Component pickaxeName = pickaxe.getCustomName() != null ? pickaxe.getCustomName() : pickaxe.getDisplayName();
-
-            Map<Component, Integer> combinedOreAmounts = new HashMap<>(inventoryOreAmounts);
-
-            Map<Component, Map<Component, Integer>> vaultOreAmounts = new HashMap<>();
-
-            for (Map.Entry<Component, List<ItemStack>> entry : vaultItems.entrySet()) {
-                vaultOreAmounts.put(entry.getKey(), OreHelper.countOres(entry.getValue()));
-            }
-
-            for (Map<Component, Integer> vaultOreAmount : vaultOreAmounts.values()) {
-                vaultOreAmount.forEach((key, count) -> combinedOreAmounts.merge(key, count, Integer::sum));
-            }
-
-            List<RequirementDisplay> requirements = upgradeRequirements.entrySet().stream()
-                    .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
-                    .map(entry -> {
-                        int amount = combinedOreAmounts.entrySet().stream()
-                                .filter(count -> count.getKey().getString().equals(entry.getKey().getString()))
-                                .map(Map.Entry::getValue)
-                                .findFirst()
-                                .orElse(0);
-
-                        return new RequirementDisplay(entry.getKey(), amount, entry.getValue());
-                    })
-                    .toList();
+            Component pickaxeName = uiState.pickaxe.isEmpty() ? Component.literal("No Pickaxe Found") : uiState.pickaxe.getDisplayName();
 
             graphics.pose().pushMatrix();
-            graphics.pose().scale(0.75F);
+            graphics.pose().scale(0.75f);
 
             Minecraft minecraft = Minecraft.getInstance();
             int lineHeight = minecraft.font.lineHeight + 1;
@@ -231,7 +233,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
             int amountGap = 3;
             int stackGap = 4;
             int rowHeight = lineHeight + barGap + barHeight + 5;
-            int requirementsWidth = requirements.stream()
+            int requirementsWidth = uiState.requirements().stream()
                     .mapToInt(requirement -> barWidth
                             + amountGap
                             + minecraft.font.width(requirement.amount() + " / " + requirement.required())
@@ -241,7 +243,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
                     .orElse(0);
             int panelWidth = Math.max(minecraft.font.width(pickaxeName), requirementsWidth) + padding * 2;
             int panelRight = Math.min(8 + Math.max(120, panelWidth), minecraft.getWindow().getGuiScaledWidth() - 8);
-            int panelBottom = 8 + padding + lineHeight + requirements.size() * rowHeight + padding - 2;
+            int panelBottom = 8 + padding + lineHeight + uiState.requirements().size() * rowHeight + padding - 2;
 
             drawRoundedBox(graphics, 8, 8, panelRight, panelBottom, 5, 0xAA000000);
 
@@ -250,7 +252,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
             textY += lineHeight;
 
             int barRight = textX + barWidth;
-            for (RequirementDisplay requirement : requirements) {
+            for (RequirementDisplay requirement : uiState.requirements()) {
                 int color = requirement.amount >= requirement.required() ? 0xFF00CC66 : 0xFFFFCC33;
 
                 graphics.text(minecraft.font, requirement.name(), textX, textY, 0xFFFFFFFF, true);
