@@ -12,7 +12,7 @@ import java.util.function.Predicate;
 
 public class InventoryTracker {
     private final List<ItemStack> trackedItems = new ArrayList<>();
-    private Predicate<ItemStack> filter;
+    private Predicate<ItemStack> filter = _ -> true; // Default filter to prevent null pointer exceptions
 
     public InventoryTracker(Collection<Predicate<ItemStack>> filters) {
         filters.forEach(this::addFilter);
