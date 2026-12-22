@@ -1,7 +1,6 @@
 package dev.whyy.vibemine_utils.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.serialization.Codec;
 import dev.whyy.vibemine_utils.VibemineUtils;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import dev.whyy.whyylib.client.ComponentHelper;
@@ -47,12 +46,16 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
     public final static Path configPath = FabricLoader.getInstance().getConfigDir().resolve(VibemineUtils.MOD_ID);
 
-    public static final Codec<Map<Component, Integer>> COMPONENT_INT_CODEC = VibemineUtilsCodecs.COMPONENT_INT_CODEC;
-
-    public static final Codec<Map<Component, List<ItemStack>>> VAULTS_CODEC = VibemineUtilsCodecs.VAULTS_CODEC;
-
-    public final FileStore<Map<Component, List<ItemStack>>> vaultFileStore = new FileStore<>(configPath.resolve("vaults.json"), VAULTS_CODEC, new JsonAdapter());
-    public final FileStore<Map<Component, Integer>> requirementsFileStore = new FileStore<>(configPath.resolve("requirements.json"), COMPONENT_INT_CODEC, new JsonAdapter());
+    public final FileStore<Map<Component, List<ItemStack>>> vaultFileStore = new FileStore<>(
+            configPath.resolve("vaults.json"),
+            VibemineUtilsCodecs.VAULTS_CODEC,
+            new JsonAdapter()
+    );
+    public final FileStore<Map<Component, Integer>> requirementsFileStore = new FileStore<>(
+            configPath.resolve("requirements.json"),
+            VibemineUtilsCodecs.COMPONENT_INT_CODEC,
+            new JsonAdapter()
+    );
 
     private boolean loadSuccessful = false;
 
