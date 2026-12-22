@@ -1,10 +1,7 @@
 package dev.whyy.vibemine_utils.client;
 
-import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.JsonOps;
 import dev.whyy.vibemine_utils.VibemineUtils;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import dev.whyy.whyylib.client.ComponentHelper;
@@ -25,10 +22,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
@@ -36,7 +31,6 @@ import net.minecraft.world.item.component.ItemLore;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.function.Function;
 
 public class VibemineUtilsClient implements ClientModInitializer {
     private record RequirementDisplay(Component name, int amount, int required) {}
@@ -53,26 +47,9 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
     public final static Path configPath = FabricLoader.getInstance().getConfigDir().resolve(VibemineUtils.MOD_ID);
 
-    // This codec is to make sure Component objects parse as a string rather than an object.
-    private final static Codec<Component> COMPONENT_KEY_CODEC = Codec.STRING.xmap(
-            jsonStr -> ComponentSerialization.CODEC
-                    .parse(JsonOps.INSTANCE, JsonParser.parseString(jsonStr))
-                    .getOrThrow(),
-            component -> ComponentSerialization.CODEC
-                    .encodeStart(JsonOps.INSTANCE, component)
-                    .getOrThrow()
-                    .toString()
-    );
+    public static final Codec<Map<Component, Integer>> COMPONENT_INT_CODEC = VibemineUtilsCodecs.COMPONENT_INT_CODEC;
 
-    public static final Codec<Map<Component, Integer>> COMPONENT_INT_CODEC = Codec.unboundedMap(
-            COMPONENT_KEY_CODEC,
-            Codec.INT
-    ).xmap(HashMap::new, Function.identity());
-
-    public static final Codec<Map<Component, List<ItemStack>>> VAULTS_CODEC = Codec.unboundedMap(
-            COMPONENT_KEY_CODEC,
-            ItemStack.OPTIONAL_CODEC.listOf()
-    ).xmap(HashMap::new, Function.identity());
+    public static final Codec<Map<Component, List<ItemStack>>> VAULTS_CODEC = VibemineUtilsCodecs.VAULTS_CODEC;
 
     public final FileStore<Map<Component, List<ItemStack>>> vaultFileStore = new FileStore<>(configPath.resolve("vaults.json"), VAULTS_CODEC, new JsonAdapter());
     public final FileStore<Map<Component, Integer>> requirementsFileStore = new FileStore<>(configPath.resolve("requirements.json"), COMPONENT_INT_CODEC, new JsonAdapter());
