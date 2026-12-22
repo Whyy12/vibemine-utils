@@ -81,7 +81,7 @@ public class VaultWidget extends AbstractWidget {
 
         if (minecraft.getConnection() != null) {
             minecraft.gui.setScreen(null);
-            minecraft.getConnection().sendCommand("pv " + name.getString().toCharArray()[7]);
+            minecraft.getConnection().sendCommand("pv " + OreHelper.getVaultNumber(name));
         }
     }
 
