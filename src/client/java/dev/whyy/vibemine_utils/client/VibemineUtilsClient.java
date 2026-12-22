@@ -61,7 +61,8 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
     public Integer oreTier = 0;
 
-    public final InventoryTracker inventoryTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
+    public final InventoryTracker inventoryTracker = new InventoryTracker(
+            stack -> !stack.isEmpty() &&
             !stack.has(DataComponents.TOOL) &&
             OreHelper.isOre(stack)
     );
