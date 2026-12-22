@@ -13,6 +13,7 @@ classes/
 *.iml
 *.ipr
 *.iws
+.profileconfig.json
 
 # VSCode
 .settings/
@@ -32,6 +33,7 @@ focus.txt
 .fabric
 config/
 plan.md
+snapshots/
 
 # Java
 hs_err_*.log
