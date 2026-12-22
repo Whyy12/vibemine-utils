@@ -19,7 +19,12 @@ class OreHelperTest {
 
     @Test
     void extractsVaultNumberFromExpectedTitleFormat() {
-        assertEquals(3, OreHelper.getVaultNumber(Component.literal("Vault [3]")));
+        assertEquals(3, OreHelper.getVaultNumber(Component.literal("Vault #3")));
+    }
+
+    @Test
+    void extractsVaultNumberFromExpectedTitleFormatWithMultiDigitNumber() {
+        assertEquals(12, OreHelper.getVaultNumber(Component.literal("Vault #12")));
     }
 
     @Test

@@ -39,7 +39,7 @@ public class OreHelper {
 
     public static int getVaultNumber(Component name) {
         try {
-            return Character.getNumericValue(name.getString().toCharArray()[7]);
+            return Integer.parseInt(name.getString().substring(name.getString().indexOf('#') + 1));
         } catch (Exception e) {
             return -1;
         }
