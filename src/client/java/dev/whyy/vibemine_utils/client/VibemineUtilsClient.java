@@ -67,9 +67,10 @@ public class VibemineUtilsClient implements ClientModInitializer {
             OreHelper.isOre(stack)
     );
 
-    public final InventoryTracker pickaxeTracker = new InventoryTracker(stack -> !stack.isEmpty() &&
-                        (stack.getItem() == Items.STONE_PICKAXE || stack.getItem() == Items.IRON_PICKAXE || stack.getItem() == Items.DIAMOND_PICKAXE || stack.getItem() == Items.NETHERITE_PICKAXE || stack.getItem() == Items.GOLDEN_PICKAXE) &&
-                        stack.getDisplayName().getString().startsWith("[[Tier ")
+    public final InventoryTracker pickaxeTracker = new InventoryTracker(
+            stack -> !stack.isEmpty() &&
+                    (stack.getItem() == Items.STONE_PICKAXE || stack.getItem() == Items.IRON_PICKAXE || stack.getItem() == Items.DIAMOND_PICKAXE || stack.getItem() == Items.NETHERITE_PICKAXE || stack.getItem() == Items.GOLDEN_PICKAXE) &&
+                    stack.getDisplayName().getString().startsWith("[[Tier ")
     );
 
     public Map<Component, Integer> inventoryOreAmounts = new HashMap<>();
