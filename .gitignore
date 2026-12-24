@@ -31,7 +31,6 @@ run/
 *.log.gz
 focus.txt
 .fabric
-config/
 plan.md
 snapshots/
 

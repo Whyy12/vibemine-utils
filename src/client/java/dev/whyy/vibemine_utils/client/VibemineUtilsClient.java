@@ -2,7 +2,10 @@ package dev.whyy.vibemine_utils.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.whyy.vibemine_utils.VibemineUtils;
+import dev.whyy.vibemine_utils.client.config.Config;
+import dev.whyy.vibemine_utils.client.config.ConfigScreen;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
+import dev.whyy.vibemine_utils.client.gui.GuiHelper;
 import dev.whyy.whyylib.client.ComponentHelper;
 import dev.whyy.whyylib.client.data.FileStore;
 import dev.whyy.whyylib.client.data.adapters.JsonAdapter;
@@ -18,7 +21,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -46,7 +48,15 @@ public class VibemineUtilsClient implements ClientModInitializer {
             VIBEMINE_UTILS
     ));
 
+    public static final KeyMapping OPEN_CONFIG_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            KEY_GENERATOR.generateKey("open_config_menu", TranslationKeyType.KEY),
+            InputConstants.KEY_RSHIFT,
+            VIBEMINE_UTILS
+    ));
+
     public final static Path configPath = FabricLoader.getInstance().getConfigDir().resolve(VibemineUtils.MOD_ID);
+
+    public final static Config config = new Config();
 
     public final FileStore<Map<Component, List<ItemStack>>> vaultFileStore = new FileStore<>(
             configPath.resolve("vaults.json"),
@@ -80,16 +90,6 @@ public class VibemineUtilsClient implements ClientModInitializer {
     public Map<Component, List<ItemStack>> vaultItems = new LinkedHashMap<>();
 
     public UiState uiState;
-
-    private static void drawRoundedBox(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom, int radius, int color) {
-        for (int offset = 0; offset < bottom - top; offset++) {
-            int distanceFromEdge = Math.min(offset, bottom - top - offset - 1);
-            int inset = distanceFromEdge < radius
-                    ? radius - (int) Math.sqrt(radius * radius - (radius - distanceFromEdge - 1) * (radius - distanceFromEdge - 1))
-                    : 0;
-            graphics.fill(left + inset, top + offset, right - inset, top + offset + 1, color);
-        }
-    }
 
     private static String formatStackAmount(int amount) {
         return (amount / 64) + " stacks + " + (amount % 64) + " blocks";
@@ -143,6 +143,14 @@ public class VibemineUtilsClient implements ClientModInitializer {
             while (OPEN_PV_KEY.consumeClick()) {
                 if (client.gui.screen() == null) {
                     client.gui.setScreen(new VaultsScreen(Component.empty(), vaultItems));
+                }
+            }
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (OPEN_CONFIG_KEY.consumeClick()) {
+                if (client.gui.screen() == null) {
+                    client.gui.setScreen(new ConfigScreen(Component.literal("Vibemine Utils Config")));
                 }
             }
         });
@@ -218,6 +226,8 @@ public class VibemineUtilsClient implements ClientModInitializer {
         });
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), (graphics, _) -> {
+            if (!config.oreDisplayEnabled) return;
+
             Component pickaxeName = uiState.pickaxe.isEmpty() ? Component.literal("No Pickaxe Found") : uiState.pickaxe.getDisplayName();
 
             graphics.pose().pushMatrix();
@@ -245,7 +255,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
             int panelRight = Math.min(8 + Math.max(120, panelWidth), minecraft.getWindow().getGuiScaledWidth() - 8);
             int panelBottom = 8 + padding + lineHeight + uiState.requirements().size() * rowHeight + padding - 2;
 
-            drawRoundedBox(graphics, 8, 8, panelRight, panelBottom, 5, 0xAA000000);
+            GuiHelper.drawRoundedBox(graphics, 8, 8, panelRight, panelBottom, 5, 0xAA000000);
 
             int textY = 8 + padding;
             graphics.text(minecraft.font, pickaxeName, textX, textY, 0xFFFFFFFF, true);
