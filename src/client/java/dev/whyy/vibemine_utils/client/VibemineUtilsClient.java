@@ -6,6 +6,7 @@ import dev.whyy.vibemine_utils.client.config.Config;
 import dev.whyy.vibemine_utils.client.config.ConfigScreen;
 import dev.whyy.vibemine_utils.client.events.VibemineUtilsEvents;
 import dev.whyy.vibemine_utils.client.gui.GuiHelper;
+import dev.whyy.vibemine_utils.client.gui.HudNode;
 import dev.whyy.whyylib.client.ComponentHelper;
 import dev.whyy.whyylib.client.data.FileStore;
 import dev.whyy.whyylib.client.data.adapters.JsonAdapter;
@@ -225,13 +226,10 @@ public class VibemineUtilsClient implements ClientModInitializer {
             }
         });
 
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), (graphics, _) -> {
+        HudNode oreDisplayNode = new HudNode((node, graphics, deltaTracker) -> {
             if (!config.oreDisplayEnabled) return;
 
             Component pickaxeName = uiState.pickaxe.isEmpty() ? Component.literal("No Pickaxe Found") : uiState.pickaxe.getDisplayName();
-
-            graphics.pose().pushMatrix();
-            graphics.pose().scale(0.75f);
 
             Minecraft minecraft = Minecraft.getInstance();
             int lineHeight = minecraft.font.lineHeight + 1;
@@ -286,8 +284,8 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
                 textY += rowHeight;
             }
+        }, 0, 0, 0, 0, 0.75f);
 
-            graphics.pose().popMatrix();
-        });
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, VibemineUtils.id("before_chat"), oreDisplayNode);
     }
 }
