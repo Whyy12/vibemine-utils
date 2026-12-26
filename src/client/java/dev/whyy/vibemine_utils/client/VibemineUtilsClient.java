@@ -280,7 +280,7 @@ public class VibemineUtilsClient implements ClientModInitializer {
 
                 graphics.text(minecraft.font, amountText
                                 .withColor(color),
-                        panelWidth - minecraft.font.width(amountText), barTop - 2, 0xFFFFFFFF, false);
+                        panelWidth - minecraft.font.width(amountText), barTop - 2, 0xFFFFFFFF, true);
 
                 textY += rowHeight;
             }
